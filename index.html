@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Funeral Policy — Minimal App</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    /* Basic styling for the app */
+    body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    .auth-card, .card { border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
+    .role-badge { text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+    .hidden { display: none !important; }
+    .pointer { cursor: pointer; }
+    pre.code { background-color:#0b1021; color:#e3e7ff; padding:1rem; border-radius:.75rem; font-size:.85rem; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+<div class="container py-4">
+  <div id="app">
+
+    <!-- Auth Panel: Shown when the user is logged out -->
+    <div id="authPanel" class="auth-card card mx-auto mt-4" style="max-width: 480px;">
+      <div class="card-body p-4 p-md-5">
+        <h3 class="mb-3 text-center">Sign In</h3>
+        <p class="text-muted small text-center mb-4">Use the credentials created for you by the Administrator.</p>
+        <form id="loginForm">
+          <div class="mb-3">
+            <label class="form-label">Email</label>
+            <input id="email" type="email" class="form-control" required placeholder="you@example.com" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Password</label>
+            <input id="password" type="password" class="form-control" required />
+          </div>
+          <button class="btn btn-primary w-100 mt-2" type="submit">Sign In</button>
+        </form>
+        <div id="authMsg" class="text-danger small mt-3"></div>
+      </div>
+    </div>
+
+    <!-- Main App Interface: Shown after login -->
+    <div id="mainApp" class="hidden">
+        <!-- Navbar after login -->
+        <nav id="navBar" class="navbar navbar-expand-lg bg-body-tertiary rounded">
+          <div class="container-fluid">
+            <a class="navbar-brand fw-bold" href="#">PolicyApp</a>
+            <span class="badge bg-secondary role-badge" id="roleBadge"></span>
+            <div class="ms-auto d-flex align-items-center gap-2">
+              <span id="whoami" class="text-muted small"></span>
+              <button id="signOutBtn" class="btn btn-outline-danger btn-sm">Sign Out</button>
+            </div>
+          </div>
+        </nav>
+
+        <!-- Dashboard switcher -->
+        <div id="dashboards" class="mt-3">
+          <!-- ADMIN DASH -->
+          <div id="adminDash" class="hidden">
+            <div class="row g-3">
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">Create / Update User Profile</div>
+                  <div class="card-body">
+                    <form id="adminUpsertProfileForm" class="row g-2">
+                      <div class="col-12"><label class="form-label">User ID (from Auth > Users)</label><input type="text" class="form-control" id="adm_user_id" placeholder="Paste user ID here to edit" /><div class="form-text">Leave blank to edit your own admin profile.</div></div>
+                      <div class="col-md-6"><label class="form-label">Role</label><select id="adm_role" class="form-select" required><option value="agent">Agent</option><option value="client">Client</option><option value="admin">Admin</option></select></div>
+                      <div class="col-md-6"><label class="form-label">Full Name</label><input id="adm_full_name" class="form-control" /></div>
+                      <div class="col-md-6"><label class="form-label">Phone</label><input id="adm_phone" class="form-control" /></div>
+                      <div class="col-md-6"><label class="form-label">ID Number</label><input id="adm_id_number" class="form-control" /></div>
+                      <div class="col-12"><button class="btn btn-primary" type="submit">Save Profile</button><div class="small text-muted mt-2">Note: Admin creates logins in Supabase Auth. Use this tool to set user roles and profile details.</div></div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">Simple Analytics</div>
+                  <div class="card-body">
+                    <div class="row g-2">
+                      <div class="col-md-6"><div class="p-3 border rounded-3 bg-light"><div class="text-muted small">Total Payments Recorded</div><div class="fs-4" id="an_total_payments">R0</div></div></div>
+                      <div class="col-md-6"><div class="p-3 border rounded-3 bg-light"><div class="text-muted small">Clients per Agent</div><pre class="code mt-1" id="an_clients_per_agent" style="height: 100px; overflow-y: auto;">{}</pre></div></div>
+                    </div>
+                    <button class="btn btn-outline-primary mt-2" id="refreshAnalytics">Refresh</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AGENT DASH -->
+          <div id="agentDash" class="hidden">
+            <div class="row g-3">
+              <div class="col-lg-7">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">Agent Tools</div>
+                  <div class="card-body d-flex flex-column">
+                    <h5 class="mb-3">Open / Update Policy</h5>
+                    <form id="policyForm" class="mb-3">
+                      <div class="row g-2 mb-2"><div class="col-md-6"><label class="form-label">Policy Number</label><input id="pol_policy_number" class="form-control" required placeholder="UNIQUE_POLICY_123"/></div><div class="col-md-6"><label class="form-label">Owner (Client) User ID</label><input id="pol_owner_id" class="form-control" placeholder="Client's auth user id" required /></div></div>
+                      <div class="mb-2"><label class="form-label">Membership Form</label><div class="small text-muted mb-1">Fill in and click "Save Policy".</div><div id="membershipFormContainer" class="border rounded p-3" style="max-height: 380px; overflow:auto; background-color: #f8f9fa;"></div></div>
+                      <button class="btn btn-success" type="submit">Save Policy</button>
+                      <div id="policyMsg" class="small mt-2"></div>
+                    </form>
+                    <div class="border-top pt-3 mt-auto">
+                      <h5 class="mb-3">Record Cash Payment</h5>
+                      <form id="cashPaymentForm" class="row g-2"><div class="col-md-4"><label class="form-label">Policy #</label><input id="pay_policy_number" class="form-control" required /></div><div class="col-md-3"><label class="form-label">Amount (R)</label><input id="pay_amount" type="number" step="0.01" class="form-control" required /></div><div class="col-md-3"><label class="form-label">For Month</label><input id="pay_month" type="month" class="form-control" required /></div><div class="col-md-2 d-grid"><label class="form-label">&nbsp;</label><button class="btn btn-outline-success" type="submit">Add</button></div></form>
+                      <div id="cashMsg" class="small mt-2"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">Client Uploads</div>
+                  <div class="card-body"><div class="small text-muted mb-2">Shows latest uploads from your assigned clients.</div><ul id="agentUploads" class="list-group small"></ul><button class="btn btn-outline-primary mt-2" id="refreshAgentUploads">Refresh</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CLIENT DASH -->
+          <div id="clientDash" class="hidden">
+            <div class="row g-3">
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">My Policy Details</div>
+                  <div class="card-body"><div class="input-group mb-2"><input id="my_policy_number" class="form-control" placeholder="Enter your policy number" /><button id="loadMyPolicy" class="btn btn-outline-primary">Load</button></div><pre id="myPolicyJson" class="code" style="min-height: 180px;">Your policy details will appear here.</pre></div>
+                </div>
+              </div>
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header fw-bold">Upload Documents</div>
+                  <div class="card-body">
+                    <form id="uploadForm" class="row g-2">
+                      <div class="col-md-6"><label class="form-label">Policy Number</label><input id="up_policy_number" class="form-control" required /></div>
+                      <div class="col-md-6"><label class="form-label">Reason</label><select id="up_reason" class="form-select" required><option value="proof_of_payment">Proof of payment</option><option value="claim">Claim</option><option value="add_member">Add new member</option><option value="remove_member">Remove member</option><option value="funeral_program">Funeral program</option><option value="additional_info">Additional info / request</option></select></div>
+                      <div class="col-12"><label class="form-label">Description</label><input id="up_desc" class="form-control" placeholder="e.g., Payment for Oct 2025"/></div>
+                      <div class="col-12"><input id="up_file" type="file" class="form-control" required /></div>
+                      <div class="col-12"><button class="btn btn-primary" type="submit">Upload</button></div>
+                    </form>
+                    <div id="uploadMsg" class="small mt-2"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+    </div>
+    <div class="mt-4 text-center text-muted small"><div>This MVP focuses on data capture. Premium rules and waiting periods are managed by agents.</div></div>
+  </div>
+</div>
+
+<!-- MEMBERSHIP FORM TEMPLATE -->
+<template id="membershipFormTpl">
+  <div>
+    <div class="card mb-3"><div class="card-header">Policy Information</div><div class="card-body"><div class="row g-2"><div class="col-md-6"><label class="form-label">Policy Number</label><input type="text" class="form-control mf" name="policy.policyNumber"></div><div class="col-md-6"><label class="form-label">Date</label><input type="date" class="form-control mf" name="policy.policyDate"></div></div></div></div>
+    <div class="card mb-3"><div class="card-header">Main Member and Spouse Details</div><div class="card-body"><div class="row g-3"><div class="col-md-6"><h6>Main Member</h6><input class="form-control mb-2 mf" placeholder="Full Name" name="main.fullName"><input class="form-control mb-2 mf" placeholder="Surname" name="main.surname"><input class="form-control mb-2 mf" placeholder="ID Number" name="main.idNumber"><input type="date" class="form-control mb-2 mf" placeholder="DOB" name="main.dob"><input class="form-control mb-2 mf" placeholder="Cell" name="main.cell"><input class="form-control mb-2 mf" placeholder="Telephone" name="main.tel"><input class="form-control mb-2 mf" placeholder="Address & Code" name="main.address"><input class="form-control mb-2 mf" placeholder="Postal Address" name="main.postal"></div><div class="col-md-6"><h6>Spouse</h6><input class="form-control mb-2 mf" placeholder="Full Name" name="spouse.fullName"><input class="form-control mb-2 mf" placeholder="Surname" name="spouse.surname"><input class="form-control mb-2 mf" placeholder="ID Number" name="spouse.idNumber"><input type="date" class="form-control mb-2 mf" placeholder="DOB" name="spouse.dob"><input class="form-control mb-2 mf" placeholder="Cell" name="spouse.cell"><input class="form-control mb-2 mf" placeholder="Telephone" name="spouse.tel"><input class="form-control mb-2 mf" placeholder="Address & Code" name="spouse.address"><input class="form-control mb-2 mf" placeholder="Postal Address" name="spouse.postal"></div></div></div></div>
+    <div class="card mb-3"><div class="card-header">Children (up to 6 included)</div><div class="card-body"><div id="kids" class="vstack gap-2"></div></div></div>
+    <div class="card mb-3"><div class="card-header">Extended Members</div><div class="card-body"><div id="extended" class="vstack gap-2"></div><button type="button" class="btn btn-sm btn-outline-primary" id="addExtended">Add extended member</button></div></div>
+    <div class="card mb-3">
+        <div class="card-header">Premiums</div>
+        <div class="card-body row justify-content-center">
+            <div class="col-md-8">
+                <label class="form-label">Total Monthly Premium (Auto-Calculated)</label>
+                <input type="text" class="form-control" name="premium.total" id="premium_total" readonly>
+                <div class="form-text">R100 standard package. R120 if main member is 65 or older.</div>
+            </div>
+        </div>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+  const SUPABASE_URL = 'https://zyqughyqitkrccsvbxls.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp5cXVnaHlxaXRrcmNjc3ZieGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA2MTYwOTAsImV4cCI6MjA3NjE5MjA5MH0.RgpAJSwnOdchbXbzm1OJn_F36nxSMl2j_TaNMnW6ppI';
+
+  if (SUPABASE_URL.includes('YOUR_PROJECT_ID')) {
+    alert('Please update SUPABASE_URL and SUPABASE_ANON_KEY in the <script> tag.');
+  }
+  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const qs = (sel, el = document) => el.querySelector(sel);
+  const qsa = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+  const show = (el) => el.classList.remove('hidden');
+  const hide = (el) => el.classList.add('hidden');
+  const money = (n) => `R${Number(n || 0).toFixed(2)}`;
+
+  const authPanel = qs('#authPanel');
+  const mainApp = qs('#mainApp');
+  const roleBadge = qs('#roleBadge');
+  const whoami = qs('#whoami');
+  const adminDash = qs('#adminDash');
+  const agentDash = qs('#agentDash');
+  const clientDash = qs('#clientDash');
+
+  // --- AUTHENTICATION ---
+  qs('#loginForm').addEventListener('submit', async (e) => { 
+    e.preventDefault(); 
+    qs('#authMsg').textContent = ''; 
+    const email = qs('#email').value.trim(); 
+    const password = qs('#password').value; 
+    const { error } = await supabase.auth.signInWithPassword({ email, password }); 
+    if (error) qs('#authMsg').textContent = error.message; 
+  });
+
+  // UPDATED: Corrected sign-out button functionality
+  qs('#signOutBtn').addEventListener('click', async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+        console.error('Error signing out:', error);
+    }
+  });
+
+  supabase.auth.onAuthStateChange(async (_event, session) => {
+    if (!session) { hide(mainApp); show(authPanel); return; }
+    const { data: profile } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+    const role = profile?.role || 'client';
+    whoami.textContent = `${profile?.full_name || session.user.email}`;
+    roleBadge.textContent = role;
+    hide(authPanel); show(mainApp);
+    [adminDash, agentDash, clientDash].forEach(hide);
+    if (role === 'admin') { show(adminDash); refreshAnalytics(); }
+    if (role === 'agent') { show(agentDash); initMembershipForm(); loadAgentUploads(); }
+    if (role === 'client') show(clientDash);
+  });
+
+  // --- ADMIN FUNCTIONS ---
+  qs('#adminUpsertProfileForm').addEventListener('submit', async (e) => { e.preventDefault(); const user = (await supabase.auth.getUser()).data.user; const idToUpdate = qs('#adm_user_id').value.trim() || user.id; const payload = { id: idToUpdate, role: qs('#adm_role').value, full_name: qs('#adm_full_name').value, phone: qs('#adm_phone').value, id_number: qs('#adm_id_number').value }; const { error } = await supabase.from('profiles').upsert(payload); alert(error ? error.message : 'Profile saved.'); });
+  qs('#refreshAnalytics').addEventListener('click', refreshAnalytics);
+  async function refreshAnalytics() {
+    const { data: pays } = await supabase.from('payments').select('amount');
+    const totalPayments = pays?.reduce((s, p) => s + Number(p.amount || 0), 0) || 0;
+    qs('#an_total_payments').textContent = money(totalPayments);
+    const { data: pols } = await supabase.from('policies').select('agent_id(id, full_name)');
+    const counts = (pols || []).reduce((acc, p) => { const name = p.agent_id?.full_name || 'Unassigned'; acc[name] = (acc[name] || 0) + 1; return acc; }, {});
+    qs('#an_clients_per_agent').textContent = JSON.stringify(counts, null, 2);
+  }
+
+  // --- AGENT FUNCTIONS ---
+  function initMembershipForm() {
+    const host = qs('#membershipFormContainer');
+    if(host.innerHTML.length > 10) return;
+    host.appendChild(qs('#membershipFormTpl').content.cloneNode(true));
+    const kids = qs('#kids', host);
+    for (let i = 1; i <= 6; i++) {
+      kids.insertAdjacentHTML('beforeend', `<div class="row g-2 align-items-center"><div class="col-md-4"><input class="form-control mf-child" data-field="fullName" placeholder="Child ${i} Full Name"></div><div class="col-md-4"><input class="form-control mf-child" data-field="idOrDob" placeholder="ID or DOB"></div><div class="col-md-4"><select class="form-select mf-child" data-field="gender"><option value="">Gender</option><option>Male</option><option>Female</option><option>Other</option></select></div></div>`);
+    }
+    qs('#addExtended', host).addEventListener('click', () => {
+      const ext = qs('#extended', host);
+      const wrap = document.createElement('div');
+      wrap.className = 'row g-2 align-items-end extended-member-row';
+      wrap.innerHTML = `<div class="col-md-4"><input class="form-control" data-field="fullName" placeholder="Full Name"></div><div class="col-md-4"><input class="form-control" data-field="idOrDob" placeholder="ID or DOB"></div><div class="col-md-3"><select class="form-select" data-field="gender"><option value="">Gender</option><option>Male</option><option>Female</option><option>Other</option></select></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100">X</button></div>`;
+      ext.appendChild(wrap);
+      wrap.querySelector('button').addEventListener('click', () => wrap.remove());
+    });
+    const dobInput = qs('[name="main.dob"]', host);
+    if(dobInput) dobInput.addEventListener('input', () => recalcPremium(host));
+    recalcPremium(host);
+  }
+
+  function recalcPremium(scope) {
+    const dobInput = qs('[name="main.dob"]', scope);
+    const totalEl = qs('#premium_total', scope);
+    if (!dobInput || !totalEl) return;
+    const dobString = dobInput.value;
+    let premium = 100;
+    if (dobString) {
+      try {
+        const age = Math.abs(new Date(Date.now() - new Date(dobString).getTime()).getUTCFullYear() - 1970);
+        if (age >= 65) premium = 120;
+      } catch (e) { premium = 100; }
+    }
+    totalEl.value = money(premium);
+  }
+
+  qs('#policyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const container = qs('#membershipFormContainer');
+    const json = {};
+    qsa('.mf', container).forEach(f => {
+      const name = f.getAttribute('name');
+      if (!name) return;
+      const [obj, key] = name.split('.');
+      if (!json[obj]) json[obj] = {};
+      json[obj][key] = f.value;
+    });
+    json.premium = { total: qs('#premium_total', container).value };
+    json.children = qsa('.mf-child', container).reduce((acc, f) => {
+        const row = f.closest('.row');
+        const index = Array.from(row.parentNode.children).indexOf(row);
+        if (!acc[index]) acc[index] = {};
+        acc[index][f.dataset.field] = f.value;
+        return acc;
+    }, []).filter(c => c.fullName && c.fullName.trim() !== '');
+    json.extended = qsa('.extended-member-row', container).map(row => ({
+        fullName: qs('[data-field="fullName"]', row).value,
+        idOrDob: qs('[data-field="idOrDob"]', row).value,
+        gender: qs('[data-field="gender"]', row).value,
+    })).filter(m => m.fullName && m.fullName.trim() !== '');
+
+    const me = (await supabase.auth.getUser()).data.user;
+    const payload = { policy_number: qs('#pol_policy_number').value.trim(), owner_id: qs('#pol_owner_id').value.trim(), agent_id: me.id, form_json: json, updated_at: new Date().toISOString() };
+    const { error } = await supabase.from('policies').upsert(payload, { onConflict: 'policy_number' });
+    qs('#policyMsg').textContent = error ? error.message : `Policy ${payload.policy_number} saved.`;
+  });
+  
+  qs('#cashPaymentForm').addEventListener('submit', async (e) => { e.preventDefault(); const me = (await supabase.auth.getUser()).data.user; const policy_number = qs('#pay_policy_number').value.trim(); const { data: pol } = await supabase.from('policies').select('owner_id').eq('policy_number', policy_number).single(); if (!pol) { qs('#cashMsg').textContent = 'Error: Policy not found.'; return; } const payload = { policy_number, payer_id: pol.owner_id, recorded_by: me.id, amount: Number(qs('#pay_amount').value), paid_for_month: qs('#pay_month').value + '-01' }; const { error } = await supabase.from('payments').insert(payload); qs('#cashMsg').textContent = error ? error.message : `Payment of ${money(payload.amount)} recorded.`; });
+  
+  // --- CLIENT/AGENT SHARED FUNCTIONS ---
+  qs('#refreshAgentUploads').addEventListener('click', loadAgentUploads);
+  async function loadAgentUploads() {
+    const { data: user } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data: myPolicies } = await supabase.from('policies').select('policy_number').eq('agent_id', user.user.id);
+    const polNums = (myPolicies || []).map(p => p.policy_number);
+    const ul = qs('#agentUploads');
+    ul.innerHTML = '';
+    if (polNums.length === 0) { ul.innerHTML = '<li class="list-group-item">No policies assigned to you yet.</li>'; return; }
+    
+    const { data: docs } = await supabase.from('documents').select('*, user_id(full_name)').in('policy_number', polNums).order('created_at', { ascending: false }).limit(20);
+    if (!docs || docs.length === 0) { ul.innerHTML = '<li class="list-group-item">No documents uploaded by your clients yet.</li>'; return; }
+    docs.forEach(d => { ul.insertAdjacentHTML('beforeend', `<li class="list-group-item d-flex justify-content-between align-items-start"><div class="ms-2 me-auto"><div class="fw-bold">${d.document_type.replace(/_/g, ' ')}</div>${d.description || ''}<br><small class="text-muted">${d.policy_number} by ${d.user_id?.full_name || 'N/A'} • ${new Date(d.created_at).toLocaleDateString()}</small></div></li>`); });
+  }
+
+  qs('#loadMyPolicy').addEventListener('click', async () => { const pol = qs('#my_policy_number').value.trim(); if (!pol) return; const { data, error } = await supabase.from('policies').select('form_json').eq('policy_number', pol).single(); qs('#myPolicyJson').textContent = (error || !data) ? `Could not load policy "${pol}".` : JSON.stringify(data.form_json || {}, null, 2); });
+  
+  qs('#uploadForm').addEventListener('submit', async (e) => { e.preventDefault(); const msgEl = qs('#uploadMsg'); msgEl.textContent = 'Uploading...'; const me = (await supabase.auth.getUser()).data.user; const file = qs('#up_file').files[0]; if (!file) { msgEl.textContent = 'Please select a file.'; return; } const policy_number = qs('#up_policy_number').value.trim(); const path = `${me.id}/${policy_number}/${Date.now()}_${file.name}`; const { error: upErr } = await supabase.storage.from('uploads').upload(path, file); if (upErr) { msgEl.textContent = `Upload Error: ${upErr.message}`; return; } const { error: insErr } = await supabase.from('documents').insert({ user_id: me.id, policy_number, document_type: qs('#up_reason').value, description: qs('#up_desc').value, storage_path: path }); msgEl.textContent = insErr ? `DB Error: ${insErr.message}` : 'File uploaded successfully.'; qs('#uploadForm').reset(); });
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+
